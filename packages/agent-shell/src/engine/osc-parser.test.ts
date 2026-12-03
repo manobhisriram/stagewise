@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import {
   OscParser,
@@ -545,8 +546,28 @@ describe('wrapWithSentinel', () => {
     expect(wrapped).toContain('__STAGE_DONE_id3_');
     expect(wrapped).toContain('try {');
     expect(wrapped).not.toContain('printf');
+    expect(wrapped).not.toContain('??');
     expect(wrapped.endsWith('\r')).toBe(true);
   });
+
+  it.runIf(process.platform === 'win32')(
+    'runs the command and reports its exit code in Windows PowerShell 5.1',
+    () => {
+      for (const [command, code] of [
+        ['echo HELLO_FROM_AGENT', 0],
+        ['cmd /c exit 7', 7],
+      ] as const) {
+        const { error, stdout } = spawnSync(
+          'powershell.exe',
+          ['-NoProfile', '-Command', wrapWithSentinel('ps51', command, true)],
+          { encoding: 'utf8' },
+        );
+        expect(error).toBeUndefined();
+        expect(stdout).toContain(`__STAGE_DONE_ps51_${code}__`);
+      }
+    },
+    15_000,
+  );
 
   it('produces POSIX sentinel when isPowerShell is false', () => {
     const wrapped = wrapWithSentinel('id4', 'Get-Process', false);

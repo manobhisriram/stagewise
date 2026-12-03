@@ -462,7 +462,8 @@ export function wrapWithSentinel(
 ): string {
   if (isPowerShell) {
     // PowerShell: use try/catch and $LASTEXITCODE for the exit code
-    return `try { ${command} } catch { }; Write-Host "__STAGE_DONE_${id}_$($LASTEXITCODE ?? 0)__"\r`;
+    // No `??`: Windows PowerShell 5.1 can't parse it and would skip the command.
+    return `try { ${command} } catch { }; Write-Host "__STAGE_DONE_${id}_$(if ($null -ne $LASTEXITCODE) { $LASTEXITCODE } else { 0 })__"\r`;
   }
   // POSIX shells (bash, zsh, sh)
   // NOTE: the newline must be an escaped \n (two chars) so printf expands it
