@@ -440,9 +440,20 @@ export async function multiEditToolExecute(
     getToolCallId(options),
     async () => {
       let content = await readFile(resolved.absolutePath, 'utf-8');
+      // Models drop the `\r` the read tool shows on each line. In a file that
+      // only uses CRLF, match and write edits with CRLF so they apply and the
+      // file keeps its line endings. Mixed files keep exact matching.
+      const crlfOnly = content.includes('\r\n') && !/(^|[^\r])\n/.test(content);
       let totalEditsApplied = 0;
       for (const edit of params.edits) {
-        const { old_string, new_string, replace_all = false } = edit;
+        const { replace_all = false } = edit;
+        const toCrlf = crlfOnly && !edit.old_string.includes('\r');
+        const old_string = toCrlf
+          ? edit.old_string.replace(/\n/g, '\r\n')
+          : edit.old_string;
+        const new_string = toCrlf
+          ? edit.new_string.replace(/\r?\n/g, '\r\n')
+          : edit.new_string;
         const occurrences = content.split(old_string).length - 1;
         if (occurrences === 0) continue;
         if (replace_all) {

@@ -173,6 +173,88 @@ describe('universal toolbox', () => {
     expect(deps.diffHistoryService?.registerAgentEdit).toHaveBeenCalled();
   });
 
+  it('multi-edits CRLF files with LF edit strings and keeps CRLF', async () => {
+    const file = path.join(workspace, 'a.ts');
+    writeFileSync(file, 'function a() {\r\n  return 1;\r\n}\r\n');
+
+    const result = await multiEditToolExecute(
+      {
+        path: 'wtest/a.ts',
+        edits: [
+          {
+            old_string: 'function a() {\n  return 1;\n}',
+            new_string: 'function a() {\n  return 2;\n}',
+          },
+        ],
+      },
+      deps,
+    );
+
+    expect(result.result.editsApplied).toBe(1);
+    expect(readFileSync(file, 'utf-8')).toBe(
+      'function a() {\r\n  return 2;\r\n}\r\n',
+    );
+  });
+
+  it('writes inserted lines with CRLF so later edits in the call still match', async () => {
+    const file = path.join(workspace, 'b.ts');
+    writeFileSync(file, 'const x = 1;\r\nconst y = 2;\r\n');
+
+    const result = await multiEditToolExecute(
+      {
+        path: 'wtest/b.ts',
+        edits: [
+          {
+            old_string: 'const x = 1;',
+            new_string: 'const x = 1;\nconst z = 3;',
+          },
+          {
+            old_string: 'const z = 3;\nconst y = 2;',
+            new_string: 'const z = 3;\nconst y = 4;',
+          },
+        ],
+      },
+      deps,
+    );
+
+    expect(result.result.editsApplied).toBe(2);
+    expect(readFileSync(file, 'utf-8')).toBe(
+      'const x = 1;\r\nconst z = 3;\r\nconst y = 4;\r\n',
+    );
+  });
+
+  it('replaces every multi-line match in a CRLF file with replace_all', async () => {
+    const file = path.join(workspace, 'c.txt');
+    writeFileSync(file, 'a\r\nb\r\na\r\nb\r\n');
+
+    const result = await multiEditToolExecute(
+      {
+        path: 'wtest/c.txt',
+        edits: [{ old_string: 'a\nb', new_string: 'c', replace_all: true }],
+      },
+      deps,
+    );
+
+    expect(result.result.editsApplied).toBe(2);
+    expect(readFileSync(file, 'utf-8')).toBe('c\r\nc\r\n');
+  });
+
+  it('prefers an exact LF match in a file with mixed line endings', async () => {
+    const file = path.join(workspace, 'mixed.txt');
+    writeFileSync(file, 'a\nb\r\nc\r\n');
+
+    const result = await multiEditToolExecute(
+      {
+        path: 'wtest/mixed.txt',
+        edits: [{ old_string: 'a\nb', new_string: 'x\ny' }],
+      },
+      deps,
+    );
+
+    expect(result.result.editsApplied).toBe(1);
+    expect(readFileSync(file, 'utf-8')).toBe('x\ny\r\nc\r\n');
+  });
+
   it('finds files with glob and grep', async () => {
     mkdirSync(path.join(workspace, 'src'), { recursive: true });
     writeFileSync(path.join(workspace, 'src', 'a.ts'), 'const value = 1;\n');
